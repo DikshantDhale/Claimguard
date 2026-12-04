@@ -1,0 +1,32 @@
+{
+  "SCH-STANDARD-5L": {
+    "sum_insured": 500000,
+    "policy_start_date": "2024-01-01",
+    "continuous_renewal": true,
+    "room_rent_limit_pct": 1.0,
+    "deductible": 0,
+    "copay_pct": 10,
+    "endorsements": []
+  },
+  "SCH-SENIOR-5L-WAIVER": {
+    "sum_insured": 500000,
+    "policy_start_date": "2022-06-01",
+    "continuous_renewal": true,
+    "room_rent_limit_pct": 1.0,
+    "deductible": 10000,
+    "copay_pct": 20,
+    "endorsements": [
+      "room_rent_waiver",
+      "consumables_cover"
+    ]
+  },
+  "SCH-NEW-3L": {
+    "sum_insured": 300000,
+    "policy_start_date": "2026-06-01",
+    "continuous_renewal": true,
+    "room_rent_limit_pct": 1.0,
+    "deductible": 0,
+    "copay_pct": 0,
+    "endorsements": []
+  }
+}

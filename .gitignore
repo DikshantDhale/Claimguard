@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 *.db
 .vscode/
+data/embeddings_cache.npz
