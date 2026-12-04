@@ -69,6 +69,10 @@ class HybridPolicyRetriever:
 
     def search(self, query: str, top_k: int = 5) -> list[dict]:
         query_vector = self._embed([query])[0]
+        return self._rank_query_vector(query, query_vector, top_k)
+
+    def _rank_query_vector(self, query: str, query_vector: np.ndarray,
+                           top_k: int) -> list[dict]:
         norms = np.linalg.norm(self.embeddings, axis=1) * np.linalg.norm(query_vector)
         similarities = np.divide(self.embeddings @ query_vector, norms,
                                  out=np.zeros(len(self.chunks)), where=norms != 0)
@@ -99,8 +103,22 @@ class HybridPolicyRetriever:
         ]
         best: dict[str, tuple[float, int, PolicyChunk]] = {}
         sequence = 0
-        for query in queries:
-            for result in self.search(query, top_k_per_query):
+
+        try:
+            query_vectors = self._embed(queries)
+            if query_vectors.ndim != 2 or query_vectors.shape[0] != len(queries):
+                raise ValueError("Batch embedding response did not contain all query vectors")
+            ranked_queries = [
+                self._rank_query_vector(query, query_vectors[index], top_k_per_query)
+                for index, query in enumerate(queries)
+            ]
+        except Exception:
+            # Preserve availability with the established single-query path if
+            # the embedding API does not support or complete the batch request.
+            ranked_queries = [self.search(query, top_k_per_query) for query in queries]
+
+        for query_results in ranked_queries:
+            for result in query_results:
                 chunk = result["chunk"]
                 score = result["rrf_score"]
                 old = best.get(chunk.chunk_id)
