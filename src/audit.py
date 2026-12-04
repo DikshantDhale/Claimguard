@@ -66,7 +66,11 @@ class AuditLogger:
                     audit_trace.get("total_latency_ms", llm_meta.get("latency_ms")),
                     llm_meta.get("prompt_tokens"),
                     llm_meta.get("output_tokens"),
-                    json.dumps(audit_trace, default=str, ensure_ascii=False),
+                    json.dumps(
+                        {**audit_trace, "report": report.model_dump(mode="json")},
+                        default=str,
+                        ensure_ascii=False,
+                    ),
                 ),
             )
             return int(cursor.lastrowid)

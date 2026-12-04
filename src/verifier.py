@@ -60,9 +60,12 @@ def verify_rules(rules: list[ExtractedRule], retrieved_chunks: list[PolicyChunk]
 
 def check_sufficiency(input_issues: list[str], verified_rules: list[VerifiedRule]) -> tuple[bool, list[str]]:
     reasons = list(input_issues)
+    # An unverified rule can only block a decision when the extractor says it
+    # applies to this claim. Non-applicable context is retained in the report,
+    # but it is not evidence used to decide the claim.
     reasons.extend(
         f"Rule {item.rule.rule_type} failed quote verification: {item.failure_reason or 'unverified evidence'}."
-        for item in verified_rules if not item.verified
+        for item in verified_rules if not item.verified and item.rule.applies
     )
     orders = [item for item in verified_rules if item.rule.rule_type == "deduction_order"]
     if not orders:

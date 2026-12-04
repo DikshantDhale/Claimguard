@@ -64,11 +64,13 @@ class GeminiRuleExtractor:
 Read ONLY the provided policy chunks. Return one JSON object with the shape {{"rules": [...]}}. Each rule must match the ExtractedRule fields: rule_type, applies, value, unit, affected_categories, exempt_categories, conditions, exceptions, source_document, chunk_id, quote.
 
 Rules:
-1. Extract only rules applicable to this claim, using rule_type values waiting_period, permanent_exclusion, non_payable, room_rent_rule, sublimit, or deductible_copay. Also extract the deduction_order rule whenever its wording is present in the chunks. Its value must be exactly this six-item list, in order: ["non_payables", "room_rent", "sublimit", "deductible", "copay", "sum_insured_cap"].
-2. Every quote MUST be copied character-for-character verbatim from inside that exact chunk_id. Do not use ellipses, paraphrase, or merge text across chunks. Return the matching source_document and chunk_id for every quote.
-3. Never calculate rupees, percentages, dates, or claim amounts. Never decide whether evidence is sufficient. Extract policy wording and values only.
-4. Use applies=true when the quoted policy rule applies to this claim context; otherwise omit the rule. Use conditions and exceptions to preserve the policy's scope and carve-outs. Do not infer facts absent from the claim or chunks.
-5. Output valid JSON only, with no Markdown fences or extra text.
+1. Extract ALL rules in these retrieved chunks that are relevant to evaluating this claim, including every applicable waiting_period, permanent_exclusion, non_payable, room_rent_rule, sublimit, and deductible_copay rule. Also extract deduction_order whenever its wording is present. Do not stop after finding one rule: return each relevant rule separately, including carve-outs and exceptions that affect whether a rule applies.
+2. For every rule, quote an exact, contiguous substring copied character-for-character from the original text of its identified chunk. Preserve every space, tab, and newline exactly as written. Never add, remove, collapse, or normalize whitespace inside a quote. Never use ellipses, paraphrase, or merge text across chunks. Return the matching source_document and chunk_id for every quote.
+3. Include the complete sentence or complete contiguous policy passage needed to preserve the rule's scope, conditions, and exceptions. If a rule spans separate passages, emit separate rules with a verbatim quote for each passage rather than joining them.
+4. Use applies=true when the rule applies to the supplied claim context and applies=false when it is relevant policy wording but does not apply to the supplied facts. Preserve the rule's scope in conditions and its carve-outs in exceptions. Do not infer facts absent from the claim or chunks.
+5. Extract the numeric duration, cap, percentage, or other value stated in the quoted wording without calculating or changing it. For deduction_order, value must be exactly this six-item list, in order: ["non_payables", "room_rent", "sublimit", "deductible", "copay", "sum_insured_cap"].
+6. Never calculate rupees, percentages, dates, or claim amounts. Never decide whether evidence is sufficient. Extract policy wording and values only.
+7. Output valid JSON only, with no Markdown fences or extra text.
 
 Claim context (for applicability only):
 {claim.model_dump_json()}
@@ -93,8 +95,15 @@ Provided policy chunks:
         for index, model in enumerate(FALLBACK_MODELS):
             try:
                 response = self.client.models.generate_content(model=model, contents=prompt, config=config)
-                latency_ms = round((time.perf_counter() - extraction_started) * 1000, 2)
                 raw_text = getattr(response, "text", None) or ""
+                if not raw_text.strip():
+                    last_error = ValueError(f"Gemini returned an empty response from {model}")
+                    if index < len(FALLBACK_MODELS) - 1:
+                        time.sleep(1)
+                        continue
+                    break
+
+                latency_ms = round((time.perf_counter() - extraction_started) * 1000, 2)
                 rules: list[ExtractedRule] = []
                 parse_error = None
                 item_errors: list[str] = []
@@ -133,11 +142,18 @@ Provided policy chunks:
                     metadata["invalid_items"] = item_errors[:5]
                 return rules, metadata
             except Exception as error:
-                if not _is_transient_api_error(error) or index == len(FALLBACK_MODELS) - 1:
+                if not _is_transient_api_error(error):
                     raise
                 last_error = error
-                time.sleep(1)
+                if index < len(FALLBACK_MODELS) - 1:
+                    time.sleep(1)
 
+        metadata: dict[str, Any] = {
+            "model_used": FALLBACK_MODELS[-1],
+            "latency_ms": round((time.perf_counter() - extraction_started) * 1000, 2),
+            "prompt_tokens": None,
+            "output_tokens": None,
+        }
         if last_error is not None:
-            raise last_error
-        return [], {"model_used": None, "latency_ms": 0, "prompt_tokens": None, "output_tokens": None}
+            metadata["extraction_error"] = str(last_error)
+        return [], metadata

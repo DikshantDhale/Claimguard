@@ -10,6 +10,7 @@ def pipeline():
     return ClaimGuardPipeline()
 
 
+@pytest.mark.live_llm
 def test_cataract_waiting_period_blocks_claim(pipeline):
     claim = ClaimInput(
         schedule_id="SCH-STANDARD-5L",
@@ -26,6 +27,7 @@ def test_cataract_waiting_period_blocks_claim(pipeline):
     assert audit["outcome"] == report.outcome
 
 
+@pytest.mark.live_llm
 def test_cataract_estimate_applies_all_verified_deductions(pipeline):
     claim = ClaimInput(
         schedule_id="SCH-STANDARD-5L",
@@ -49,6 +51,7 @@ def test_cataract_estimate_applies_all_verified_deductions(pipeline):
     assert all(rule.verified for rule in report.verified_rules)
 
 
+@pytest.mark.live_llm
 def test_cosmetic_rhinoplasty_is_permanently_excluded(pipeline):
     claim = ClaimInput(
         schedule_id="SCH-STANDARD-5L",
@@ -64,6 +67,7 @@ def test_cosmetic_rhinoplasty_is_permanently_excluded(pipeline):
     assert report.estimated_insurer_payable == 0.0
 
 
+@pytest.mark.live_llm
 def test_unsupported_ambulance_category_is_insufficient(pipeline):
     claim = ClaimInput(
         schedule_id="SCH-STANDARD-5L",

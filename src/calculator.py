@@ -36,7 +36,7 @@ def _text(rule: VerifiedRule) -> str:
 
 
 def _relevant(rule: VerifiedRule, treatment: str) -> bool:
-    if not rule.verified or not rule.rule.applies:
+    if not rule.verified:
         return False
     text = _text(rule)
     if not rule.rule.conditions and not rule.rule.exceptions:
@@ -133,17 +133,22 @@ def evaluate_claim(
 
     start = _date(schedule.policy_start_date)
     admission = _date(claim.admission_date)
-    waiting_rules = [item for item in effective_rules if item.rule.rule_type == "waiting_period" and item.verified and item.rule.applies]
+    # Applicability is decided here from the verified policy wording and claim
+    # facts. The extractor's applies flag is informational, never authoritative.
+    waiting_rules = [item for item in effective_rules if item.rule.rule_type == "waiting_period" and item.verified]
     if waiting_rules:
         if admission is None or start is None or schedule.continuous_renewal is not True:
             missing.append("Waiting-period eligibility requires valid policy and admission dates and confirmed continuous renewal.")
         else:
             for item in waiting_rules:
-                text = _text(item)
                 months = item.rule.value
                 try:
                     months = int(months)
                 except (TypeError, ValueError):
+                    # A verified quote without a usable duration cannot prove
+                    # that the waiting period has or has not been served.
+                    if _relevant(item, claim.treatment):
+                        missing.append("A relevant verified waiting-period rule has no usable duration.")
                     continue
                 if months == 30:  # initial period is days, represented by its policy text/value
                     if claim.is_accident:
@@ -157,10 +162,15 @@ def evaluate_claim(
                     if admission < add_calendar_months(start, 24):
                         blockers.append("Verified 24-month specific waiting period has not ended.")
                 elif months == 36:
+                    if claim.is_pre_existing is None:
+                        missing.append("Pre-existing-condition status is required to evaluate the verified 36-month waiting period.")
+                        continue
                     if claim.is_pre_existing is not True:
                         continue
                     if admission < add_calendar_months(start, 36):
                         blockers.append("Verified 36-month pre-existing disease waiting period has not ended.")
+                elif _relevant(item, claim.treatment):
+                    missing.append("A relevant verified waiting-period rule has an unsupported duration.")
 
     if blockers:
         return _report(
