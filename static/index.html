@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f5">
+  <title>ClaimGuard — Claim pre-check</title>
+  <style>
+    :root{color-scheme:light;--ink:#172b28;--muted:#667772;--line:#dce6e1;--paper:#fff;--wash:#f4f7f5;--green:#176b54;--green-dark:#10513f;--mint:#e5f3ed;--amber:#8b5a0a;--amber-bg:#fff4d9;--red:#a43b34;--red-bg:#fff0ed;--blue:#315e83;--shadow:0 14px 40px rgba(29,62,49,.07)}
+    *{box-sizing:border-box}body{margin:0;background:var(--wash);color:var(--ink);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}button,input,select{font:inherit}button{cursor:pointer}a{color:var(--green)}
+    .disclaimer{background:#193d35;color:#f5fff9;padding:12px 24px;text-align:center;font-size:13px;letter-spacing:.01em}.disclaimer strong{color:#c5efd9}
+    .shell{width:min(1180px,calc(100% - 40px));margin:auto}.topbar{display:flex;align-items:center;justify-content:space-between;padding:24px 0 20px}.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:13px;background:var(--green);display:grid;place-items:center;color:#fff;font-size:21px;font-weight:800}.brand-name{font-size:18px;font-weight:800;letter-spacing:-.04em}.brand-sub{color:var(--muted);font-size:12px}.status{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.dot{width:8px;height:8px;border-radius:50%;background:#97a49e}.dot.online{background:#48a579;box-shadow:0 0 0 3px #dff2e8}
+    .hero{padding:23px 0 28px}.eyebrow{color:var(--green);text-transform:uppercase;letter-spacing:.13em;font-size:11px;font-weight:800}.hero h1{font-size:clamp(30px,4vw,43px);letter-spacing:-.055em;line-height:1.08;margin:8px 0 10px}.hero p{margin:0;color:var(--muted);max-width:650px}
+    .layout{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(340px,.94fr);gap:20px;align-items:start;padding-bottom:42px}.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.card-head{padding:21px 23px 17px;border-bottom:1px solid #edf1ee;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.card-head h2{margin:0;font-size:17px;letter-spacing:-.025em}.card-head p{margin:3px 0 0;color:var(--muted);font-size:12px}.card-body{padding:21px 23px 23px}.tag{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;padding:5px 8px;border-radius:99px;background:#eff4f1;color:var(--muted);white-space:nowrap}
+    .presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:21px}.preset{border:1px solid var(--line);background:#fff;border-radius:10px;text-align:left;padding:10px 11px;color:var(--ink);transition:.15s}.preset:hover{border-color:#83b6a0;background:#f5fbf7}.preset b{display:block;font-size:12px;line-height:1.35}.preset span{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+    .fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{min-width:0}.field.full{grid-column:1/-1}label{display:block;font-size:11px;font-weight:750;margin-bottom:6px;color:#3c514b}.req{color:var(--red)}input,select{width:100%;border:1px solid #ccd9d2;border-radius:9px;background:#fff;padding:10px 11px;color:var(--ink);outline:none;min-height:42px}input:focus,select:focus{border-color:#4a9b76;box-shadow:0 0 0 3px #dff2e8}input::placeholder{color:#a0aaa5}.hint{font-size:10px;color:var(--muted);margin-top:4px}.toggle-row{display:flex;gap:20px;align-items:center;min-height:42px}.check{display:flex;align-items:center;gap:7px;font-size:12px;color:#40544e}.check input{width:16px;height:16px;min-height:0;accent-color:var(--green)}.section-label{grid-column:1/-1;margin:4px 0 -4px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#60736c}.expense-grid{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}.expense-grid .field label{font-size:10px}.actions{display:flex;align-items:center;gap:12px;margin-top:19px}.primary{border:0;border-radius:10px;padding:11px 17px;background:var(--green);color:white;font-weight:750;box-shadow:0 5px 12px #176b5427}.primary:hover{background:var(--green-dark)}.primary:disabled{opacity:.65;cursor:wait}.action-note{color:var(--muted);font-size:11px}
+    .right-stack{display:grid;gap:18px}.empty{padding:36px 25px;text-align:center;color:var(--muted)}.empty-icon{width:50px;height:50px;border-radius:16px;background:#edf5f0;color:var(--green);margin:0 auto 12px;display:grid;place-items:center;font-size:22px}.empty b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}.empty p{margin:0;font-size:12px}.report{padding:20px 22px 23px}.report-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}.badge{display:inline-flex;padding:6px 10px;border-radius:99px;font-weight:800;font-size:10px;line-height:1.35;background:#eff4f1;color:#40544e}.badge.block{background:var(--red-bg);color:var(--red)}.badge.estimate{background:var(--amber-bg);color:var(--amber)}.badge.clear{background:var(--mint);color:var(--green-dark)}.badge.insufficient{background:#eef1f5;color:#4f5f70}.report-id{font-size:10px;color:var(--muted);white-space:nowrap}.summary{font-size:13px;margin:13px 0 16px;color:#3c514b}.money-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.money{border:1px solid #e5ece8;border-radius:11px;padding:10px}.money span{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:750}.money b{display:block;font-size:15px;letter-spacing:-.03em;margin-top:4px;overflow-wrap:anywhere}.money.primary-money{background:#f0f8f3;border-color:#d6e9dd}.detail-section{border-top:1px solid #edf1ee;margin-top:18px;padding-top:15px}.detail-section h3{font-size:12px;margin:0 0 9px}.detail-section ul{padding-left:18px;margin:0;color:#53655f;font-size:11px}.detail-section li+li{margin-top:6px}.step{display:grid;grid-template-columns:minmax(100px,.8fr) 1.5fr auto;gap:8px;padding:9px 0;border-bottom:1px solid #f0f3f1;font-size:10px;align-items:start}.step:last-child{border:0}.step-name{font-weight:750;color:#344a43}.step-desc{color:var(--muted)}.step-amount{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.rule{padding:11px;border:1px solid #e8eeea;border-radius:10px;margin-top:8px}.rule-head{display:flex;justify-content:space-between;gap:8px;font-size:10px;font-weight:800}.verified{color:var(--green)}.unverified{color:var(--red)}.rule-meta{color:var(--muted);font-size:9px;margin-top:3px}.quote{font-size:10px;color:#465950;margin:7px 0 0;padding-left:9px;border-left:2px solid #b8d9c7;white-space:pre-wrap}
+    .audit-list{padding:0 18px 12px}.audit-row{width:100%;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;border:0;border-bottom:1px solid #edf1ee;background:transparent;padding:12px 5px;color:inherit}.audit-row:last-child{border-bottom:0}.audit-row:hover{background:#f7faf8}.audit-num{font-size:10px;color:var(--muted);font-weight:750}.audit-main b{display:block;font-size:11px}.audit-main span{color:var(--muted);font-size:10px}.audit-outcome{font-size:9px;font-weight:800;text-align:right;color:var(--green);max-width:115px}.audit-empty{padding:8px 5px;color:var(--muted);font-size:11px}.error-box{background:var(--red-bg);color:#8b302a;border:1px solid #f4d2cd;padding:11px 13px;border-radius:10px;font-size:12px;margin:0 0 14px}.footer{border-top:1px solid var(--line);padding:16px 0 25px;color:var(--muted);font-size:10px;display:flex;justify-content:space-between;gap:10px}
+    @media(max-width:850px){.layout{grid-template-columns:1fr}.right-stack{grid-row:auto}.hero{padding-top:12px}}@media(max-width:540px){.shell{width:min(100% - 24px,1180px)}.disclaimer{padding:10px 12px;font-size:11px}.topbar{padding:17px 0}.status{font-size:0}.status .dot{width:9px;height:9px}.hero h1{font-size:33px}.card-head{padding:17px 16px 14px}.card-body,.report{padding:16px}.fields{gap:11px}.presets{gap:7px}.preset{padding:9px}.money-grid{gap:5px}.money{padding:8px 7px}.money b{font-size:12px}.money span{font-size:8px}.step{grid-template-columns:1fr auto}.step-desc{grid-column:1/-1;grid-row:2}.footer{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="disclaimer"><strong>Synthetic data · Educational estimate only</strong> &nbsp; This pre-check is not insurer approval, a guarantee of coverage, or a promise of payout.</div>
+  <main class="shell">
+    <header class="topbar"><div class="brand"><div class="mark" aria-hidden="true">C</div><div><div class="brand-name">ClaimGuard</div><div class="brand-sub">Policy-based claim pre-checker</div></div></div><div class="status"><span class="dot" id="apiDot"></span><span id="apiStatus">Connecting to API…</span></div></header>
+    <section class="hero"><div class="eyebrow">Understand a claim before you submit</div><h1>A clearer view of your<br>health claim estimate.</h1><p>Enter the policy schedule and bill details to see a rule-based estimate, the evidence behind it, and any information still needed.</p></section>
+    <div class="layout">
+      <section class="card" aria-labelledby="formTitle"><div class="card-head"><div><h2 id="formTitle">Claim details</h2><p>Use a preset to explore a sample scenario.</p></div><span class="tag">Pre-check</span></div><div class="card-body">
+        <div class="presets" aria-label="Sample claim presets">
+          <button type="button" class="preset" data-preset="waiting"><b>01 · Waiting period block</b><span>Cataract · early admission</span></button>
+          <button type="button" class="preset" data-preset="deductions"><b>02 · Cataract estimate</b><span>Room rent and bill deductions</span></button>
+          <button type="button" class="preset" data-preset="senior"><b>03 · Senior waiver</b><span>Waiver and consumables cover</span></button>
+          <button type="button" class="preset" data-preset="incomplete"><b>04 · Missing / unsupported</b><span>See how incomplete data is handled</span></button>
+        </div>
+        <div id="formError" class="error-box" role="alert" hidden></div>
+        <form id="claimForm">
+          <div class="fields">
+            <div class="field full"><label for="schedule">Policy schedule <span class="req">*</span></label><select id="schedule" required><option value="">Loading schedules…</option></select></div>
+            <div class="field"><label for="treatment">Treatment <span class="req">*</span></label><input id="treatment" required placeholder="e.g. Cataract surgery"></div>
+            <div class="field"><label for="admission">Admission date</label><input id="admission" type="date"><div class="hint">Required to assess waiting periods.</div></div>
+            <div class="field"><label for="discharge">Discharge date</label><input id="discharge" type="date"></div>
+            <div class="field"><label for="dailyRent">Daily room rent (₹)</label><input id="dailyRent" type="number" min="0" step="0.01" placeholder="Optional"></div>
+            <div class="field"><label for="days">Days admitted</label><input id="days" type="number" min="1" step="1" placeholder="Optional"></div>
+            <div class="field"><label>Claim context</label><div class="toggle-row"><label class="check"><input id="accident" type="checkbox"> Accident</label><label class="check"><input id="preExisting" type="checkbox"> Pre-existing</label></div></div>
+            <div class="section-label">Itemized expenses · ₹</div>
+            <div class="expense-grid">
+              <div class="field"><label for="expense-room">Room</label><input class="expense" id="expense-room" data-category="room" type="number" min="0" step="0.01" placeholder="0"></div>
+              <div class="field"><label for="expense-surgery_doctor">Surgery / doctor</label><input class="expense" id="expense-surgery_doctor" data-category="surgery_doctor" type="number" min="0" step="0.01" placeholder="0"></div>
+              <div class="field"><label for="expense-diagnostics">Diagnostics</label><input class="expense" id="expense-diagnostics" data-category="diagnostics" type="number" min="0" step="0.01" placeholder="0"></div>
+              <div class="field"><label for="expense-pharmacy">Pharmacy</label><input class="expense" id="expense-pharmacy" data-category="pharmacy" type="number" min="0" step="0.01" placeholder="0"></div>
+              <div class="field"><label for="expense-consumables">Consumables</label><input class="expense" id="expense-consumables" data-category="consumables" type="number" min="0" step="0.01" placeholder="0"></div>
+              <div class="field"><label for="extraCategory">Other category</label><input id="extraCategory" placeholder="e.g. ambulance"><div class="hint">Triggers insufficient evidence when unsupported.</div></div>
+              <div class="field"><label for="extraAmount">Other amount (₹)</label><input id="extraAmount" type="number" min="0" step="0.01" placeholder="Optional"></div>
+            </div>
+          </div>
+          <div class="actions"><button class="primary" id="submitButton" type="submit">Run pre-check <span aria-hidden="true">→</span></button><span class="action-note">Estimates use policy evidence and deterministic calculations.</span></div>
+        </form>
+      </div></section>
+      <div class="right-stack">
+        <section class="card" aria-labelledby="resultTitle"><div class="card-head"><div><h2 id="resultTitle">Pre-check result</h2><p>Outcome, estimate, and supporting policy evidence</p></div><span class="tag">Report</span></div><div id="resultContent" class="empty"><div class="empty-icon" aria-hidden="true">✳</div><b>Your report will appear here</b><p>Submit a claim or choose one of the sample presets.</p></div></section>
+        <section class="card" aria-labelledby="auditTitle"><div class="card-head"><div><h2 id="auditTitle">Recent audit log</h2><p>Click a run to reopen its saved report.</p></div><button id="refreshAudit" type="button" class="tag" style="border:0;cursor:pointer">Refresh</button></div><div class="audit-list" id="auditList"><div class="audit-empty">Loading recent runs…</div></div></section>
+      </div>
+    </div>
+    <footer class="footer"><span>ClaimGuard · Synthetic policy and claim examples</span><span>Educational estimate only · Verify all terms with your insurer</span></footer>
+  </main>
+  <script>
+    "use strict";
+    const fallbackSchedules = {
+      "SCH-STANDARD-5L": {sum_insured:500000,policy_start_date:"2024-01-01",continuous_renewal:true,room_rent_limit_pct:1,deductible:0,copay_pct:10,endorsements:[]},
+      "SCH-SENIOR-5L-WAIVER": {sum_insured:500000,policy_start_date:"2022-06-01",continuous_renewal:true,room_rent_limit_pct:1,deductible:10000,copay_pct:20,endorsements:["room_rent_waiver","consumables_cover"]},
+      "SCH-NEW-3L": {sum_insured:300000,policy_start_date:"2026-06-01",continuous_renewal:true,room_rent_limit_pct:1,deductible:0,copay_pct:0,endorsements:[]}
+    };
+    const $ = (id) => document.getElementById(id);
+    const form = $("claimForm"), select = $("schedule"), result = $("resultContent"), submitButton = $("submitButton");
+    const money = value => value === null || value === undefined || !Number.isFinite(Number(value)) ? "N/A — Insufficient Evidence" : new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value));
+    const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    function setStatus(text, online){$("apiStatus").textContent=text;$("apiDot").classList.toggle("online",Boolean(online));}
+    async function api(path, options={}){
+      const response = await fetch(path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});
+      let data; try{data=await response.json();}catch{data=null;}
+      if(!response.ok){const detail=data?.detail;throw new Error(typeof detail==="string"?detail:`Request failed (${response.status})`);}
+      return data;
+    }
+    async function loadSchedules(){
+      try { const data=await api("/api/schedules"); const schedules=Array.isArray(data)?data:(data.schedules||data); fillSchedules(schedules,false); setStatus("API connected",true); }
+      catch(error){fillSchedules(fallbackSchedules,true);setStatus("API unavailable · sample schedules",false);}
+    }
+    function fillSchedules(data,isFallback){
+      const entries=Array.isArray(data)?data.map(item=>[item.schedule_id,item]):Object.entries(data||{});
+      const source=entries.length?entries:Object.entries(fallbackSchedules);
+      select.replaceChildren();
+      for(const [id,details] of source){if(typeof id!=="string")continue;const option=document.createElement("option");option.value=id;option.textContent=id.replaceAll("-"," ")+ (isFallback?" · sample":"");select.append(option);}
+      if(!select.options.length){for(const id of Object.keys(fallbackSchedules)){const option=document.createElement("option");option.value=id;option.textContent=id;select.append(option);}}
+    }
+    function claimPayload(){
+      const expenses={};document.querySelectorAll(".expense").forEach(input=>{const value=input.value.trim();if(value!=="")expenses[input.dataset.category]=Number(value);});
+      const extraCategory=$("extraCategory").value.trim(), extraAmount=$("extraAmount").value.trim();if(extraCategory&&extraAmount!=="")expenses[extraCategory]=Number(extraAmount);
+      const payload={schedule_id:select.value,treatment:$("treatment").value.trim(),is_accident:$("accident").checked,is_pre_existing:$("preExisting").checked,itemized_expenses:expenses};
+      for(const [field,id] of [["admission_date","admission"],["discharge_date","discharge"]])if($(id).value)payload[field]=$(id).value;
+      for(const [field,id] of [["daily_room_rent","dailyRent"],["days_admitted","days"]])if($(id).value!=="")payload[field]=Number($(id).value);
+      return payload;
+    }
+    function reportHtml(report,auditId){
+      const outcome=report?.outcome||"Report unavailable";const tone=outcome.startsWith("Policy Blocker")?"block":outcome.startsWith("Pre-Check Estimate")?"estimate":outcome.startsWith("Pre-Check Clear")?"clear":"insufficient";
+      const steps=report?.calculation_steps||[], rules=report?.verified_rules||[];
+      const sections=[];
+      const listSection=(title,items)=>items?.length?`<section class="detail-section"><h3>${title}</h3><ul>${items.map(item=>`<li>${escapeHtml(item)}</li>`).join("")}</ul></section>`:"";
+      if(steps.length)sections.push(`<section class="detail-section"><h3>Calculation breakdown</h3>${steps.map(step=>`<div class="step"><span class="step-name">${escapeHtml(step.step_name)}</span><span class="step-desc">${escapeHtml(step.description)}</span><span class="step-amount">${money(step.amount_before)} − ${money(step.deduction)} → <b>${money(step.amount_after)}</b></span></div>`).join("")}</section>`);
+      if(rules.length)sections.push(`<section class="detail-section"><h3>Verified policy rules (${rules.length})</h3>${rules.map(item=>{const rule=item.rule||{};return `<article class="rule"><div class="rule-head"><span>${escapeHtml(rule.rule_type||"Policy rule")}</span><span class="${item.verified?"verified":"unverified"}">${item.verified?"✓ Verified":"Not verified"}</span></div><div class="rule-meta">${escapeHtml(rule.source_document||"Unknown source")} · Page ${escapeHtml(item.page??"N/A")} · ${escapeHtml(item.section||"Section unavailable")} · Chunk ${escapeHtml(rule.chunk_id||"N/A")}</div>${item.failure_reason?`<div class="rule-meta">${escapeHtml(item.failure_reason)}</div>`:""}<blockquote class="quote">“${escapeHtml(rule.quote||"No quote provided") }”</blockquote></article>`;}).join("")}</section>`);
+      return `<div class="report"><div class="report-top"><span class="badge ${tone}">${escapeHtml(outcome)}</span>${auditId?`<span class="report-id">Run #${escapeHtml(auditId)}</span>`:""}</div><p class="summary">${escapeHtml(report?.summary||"No summary was saved for this run.")}</p><div class="money-grid"><div class="money"><span>Total claimed</span><b>${money(report?.total_claimed)}</b></div><div class="money primary-money"><span>Estimated insurer payable</span><b>${money(report?.estimated_insurer_payable)}</b></div><div class="money"><span>Estimated patient payable</span><b>${money(report?.estimated_patient_payable)}</b></div></div>${listSection("Blockers",report?.blockers)}${listSection("Missing information",report?.missing_information)}${listSection("Caveats",report?.caveats)}${sections.join("")}</div>`;
+    }
+    function showReport(report,auditId){result.className="";result.innerHTML=reportHtml(report,auditId);}
+    function showError(message){$("formError").textContent=message;$("formError").hidden=false;}
+    form.addEventListener("submit",async event=>{
+      event.preventDefault();$("formError").hidden=true;
+      if(!select.value){showError("Choose a policy schedule before running the pre-check.");return;}
+      if(!$("treatment").value.trim()){showError("Enter the treatment or procedure.");$("treatment").focus();return;}
+      const payload=claimPayload();submitButton.disabled=true;submitButton.textContent="Checking policy…";result.className="empty";result.innerHTML='<div class="empty-icon" aria-hidden="true">◌</div><b>Calculating your pre-check</b><p>Retrieving policy evidence and preparing the estimate…</p>';
+      try{const data=await api("/api/precheck",{method:"POST",body:JSON.stringify(payload)});showReport(data.report,data.audit_id);await loadAudit();setStatus("API connected",true);}
+      catch(error){showError(`Pre-check failed: ${error.message}. Check the API connection and your claim details, then try again.`);result.className="empty";result.innerHTML='<div class="empty-icon" aria-hidden="true">!</div><b>We could not complete the pre-check</b><p>Your claim was not saved as a completed report.</p>';setStatus("API request failed",false);}
+      finally{submitButton.disabled=false;submitButton.innerHTML='Run pre-check <span aria-hidden="true">→</span>';}
+    });
+    function clearExpenses(){document.querySelectorAll(".expense").forEach(input=>input.value="");$("extraCategory").value="";$("extraAmount").value="";}
+    function setPreset(name){
+      clearExpenses();$("formError").hidden=true;$("treatment").value="Cataract surgery";$("discharge").value="";$("dailyRent").value="";$("days").value="";$("accident").checked=false;$("preExisting").checked=false;
+      if(name==="waiting"){$("schedule").value="SCH-STANDARD-5L";$("admission").value="2025-03-01";}
+      if(name==="deductions"){$("schedule").value="SCH-STANDARD-5L";$("admission").value="2026-06-01";$("dailyRent").value="9000";[["room",18000],["surgery_doctor",45000],["diagnostics",8000],["pharmacy",6000],["consumables",3000]].forEach(([category,amount])=>{const input=document.querySelector(`.expense[data-category="${category}"]`);if(input)input.value=amount;});}
+      if(name==="senior"){$("schedule").value="SCH-SENIOR-5L-WAIVER";$("admission").value="2026-06-01";$("dailyRent").value="9000";document.querySelector('[data-category="consumables"]').value="4000";}
+      if(name==="incomplete"){$("schedule").value="SCH-STANDARD-5L";$("admission").value="";$("extraCategory").value="ambulance";$("extraAmount").value="2500";}
+      result.scrollIntoView({behavior:"smooth",block:"nearest"});
+    }
+    document.querySelectorAll("[data-preset]").forEach(button=>button.addEventListener("click",()=>setPreset(button.dataset.preset)));
+    async function loadAudit(){
+      const list=$("auditList");try{const data=await api("/api/audit");const runs=data.runs||[];if(!runs.length){list.innerHTML='<div class="audit-empty">No completed pre-checks yet.</div>';return;}
+        list.innerHTML=runs.map(run=>`<button class="audit-row" type="button" data-audit-id="${escapeHtml(run.id)}"><span class="audit-num">#${escapeHtml(run.id)}</span><span class="audit-main"><b>${escapeHtml(run.treatment||"Claim")} · ${escapeHtml(run.schedule_id||"Schedule")}</b><span>${escapeHtml(formatDate(run.created_at))} · ${money(run.total_claimed)}</span></span><span class="audit-outcome">${escapeHtml(shortOutcome(run.outcome))}</span></button>`).join("");
+        list.querySelectorAll("[data-audit-id]").forEach(button=>button.addEventListener("click",()=>openAudit(button.dataset.auditId)));
+      }catch(error){list.innerHTML=`<div class="audit-empty">Could not load audit log: ${escapeHtml(error.message)}</div>`;}
+    }
+    function formatDate(value){if(!value)return"Time unavailable";const date=new Date(value);return Number.isNaN(date.getTime())?value:date.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});}
+    function shortOutcome(value){if(!value)return"Outcome unavailable";return value.replace("Policy Blocker Identified (Waiting Period / Exclusion)","Policy blocker").replace("Insufficient Evidence — Cannot Determine","Insufficient evidence").replace("Pre-Check Estimate (Policy Deductions Apply)","Estimate with deductions").replace("Pre-Check Clear (No Policy Blockers Found)","Pre-check clear");}
+    async function openAudit(id){const list=$("auditList");list.setAttribute("aria-busy","true");try{const record=await api(`/api/audit/${encodeURIComponent(id)}`);const report=record.trace?.report;if(!report)throw new Error("Saved report is missing from this audit record.");showReport(report,record.id);$("resultTitle").scrollIntoView({behavior:"smooth",block:"start"});}catch(error){showError(`Could not open audit run ${id}: ${error.message}`);}finally{list.removeAttribute("aria-busy");}}
+    $("refreshAudit").addEventListener("click",loadAudit);
+    loadSchedules();loadAudit();
+  </script>
+</body>
+</html>
