@@ -87,8 +87,11 @@ Provided policy chunks:
         claim: ClaimInput,
         schedule: PolicySchedule,
         chunks: list[PolicyChunk],
+        verifier_feedback: str | None = None,
     ) -> tuple[list[ExtractedRule], dict]:
         prompt = self._prompt(claim, schedule, chunks)
+        if verifier_feedback:
+            prompt += "\n\nVerifier feedback from the previous attempt. Correct only these evidence failures and return exact verbatim quotes from the provided chunks:\n" + verifier_feedback
         config = types.GenerateContentConfig(temperature=0.0, response_mime_type="application/json")
         last_error: Exception | None = None
         extraction_started = time.perf_counter()

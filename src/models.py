@@ -48,6 +48,8 @@ class ClaimInput(BaseModel):
 
     schedule_id: str
     treatment: str
+    # Accepted for the v2 precheck API; excluded from claim/audit payloads.
+    policy_id: str | None = Field(default=None, exclude=True)
     admission_date: str | None = None
     discharge_date: str | None = None
     days_admitted: int | None = None
