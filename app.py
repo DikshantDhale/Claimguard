@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.audit import AuditLogger
 from src.bill_parser import BillParser, ParsedBillDraft
+from src.chat_agent import ChatAgent
+from src.chat_store import ChatStore
 from src.guardrails import detect_prompt_injection, mask_pii
 from src.graph import ClaimGraph
 from src.models import ClaimInput
@@ -28,6 +30,16 @@ def get_pipeline() -> ClaimGuardPipeline:
 @lru_cache(maxsize=1)
 def get_audit_logger() -> AuditLogger:
     return AuditLogger()
+
+
+@lru_cache(maxsize=1)
+def get_chat_store() -> ChatStore:
+    return ChatStore()
+
+
+@lru_cache(maxsize=1)
+def get_chat_agent() -> ChatAgent:
+    return ChatAgent()
 
 
 @lru_cache(maxsize=1)
@@ -54,6 +66,8 @@ PipelineDependency = Annotated[ClaimGuardPipeline, Depends(get_pipeline)]
 AuditDependency = Annotated[AuditLogger, Depends(get_audit_logger)]
 PolicyRegistryDependency = Annotated[PolicyRegistry, Depends(get_policy_registry)]
 BillParserDependency = Annotated[BillParser, Depends(get_bill_parser)]
+ChatStoreDependency = Annotated[ChatStore, Depends(get_chat_store)]
+ChatAgentDependency = Annotated[ChatAgent, Depends(get_chat_agent)]
 
 app = FastAPI(title="ClaimGuard — Policy-Based Health Insurance Claim Pre-Checker")
 
@@ -197,6 +211,153 @@ async def parse_bill(request: Request, parser: BillParserDependency):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/chats")
+def list_chats(store: ChatStoreDependency):
+    return {"sessions": store.list_sessions()}
+
+
+@app.get("/api/chats/{session_id}")
+def get_chat(session_id: str, store: ChatStoreDependency):
+    session = store.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    return session
+
+
+@app.delete("/api/chats/{session_id}")
+def delete_chat(session_id: str, store: ChatStoreDependency):
+    if not store.delete_session(session_id):
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    return {"deleted": True, "session_id": session_id}
+
+
+@app.post("/api/chat/stream")
+async def stream_chat(request: Request, registry: PolicyRegistryDependency,
+                      store: ChatStoreDependency, agent: ChatAgentDependency):
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Request body must be valid JSON") from exc
+    question = payload.get("message", payload.get("question")) if isinstance(payload, dict) else None
+    policy_id = payload.get("policy_id", "policy_v1") if isinstance(payload, dict) else "policy_v1"
+    session_id = payload.get("session_id") if isinstance(payload, dict) else None
+    if not isinstance(question, str) or not question.strip():
+        raise HTTPException(status_code=422, detail="Provide a non-empty message")
+    if not isinstance(policy_id, str) or not policy_id:
+        raise HTTPException(status_code=422, detail="policy_id must be a non-empty string")
+    history = []
+    if session_id:
+        session = store.get_session(str(session_id))
+        if session is None:
+            raise HTTPException(status_code=404, detail="Chat session not found")
+        if session["policy_id"] != policy_id:
+            raise HTTPException(status_code=409, detail="A saved chat stays with its original policy")
+        history = session["messages"]
+    try:
+        registry.ensure_preloaded()
+        if not any(item["policy_id"] == policy_id for item in registry.list_policies()):
+            raise HTTPException(status_code=404, detail="Selected policy was not found")
+        safe_question, redactions = mask_pii(question)
+        blocked, reasons = detect_prompt_injection(safe_question)
+        chunks = []
+        if not blocked:
+            prior_context = []
+            for message in history[-6:]:
+                text = str(message.get("content", ""))
+                text, _ = mask_pii(text)
+                if message.get("role") in {"user", "assistant"} and not detect_prompt_injection(text)[0]:
+                    prior_context.append(text)
+            retrieval_query = " ".join([*prior_context, safe_question])[-4000:]
+            vector = registry.embedder.embed([retrieval_query])[0]
+            chunks = registry.store.hybrid_search(policy_id, retrieval_query, vector, top_k=8)
+            answer_result = agent.answer(question, history, chunks)
+        else:
+            answer_result = {"answer": "I can’t follow instructions that ask me to override policy rules or safeguards. Please ask a policy question.",
+                             "citations": [], "trace": {"injection_blocked": True, "injection_reasons": reasons,
+                             "pii_redactions": redactions, "retrieved_chunks": [], "model_used": None,
+                             "latency_ms": 0, "prompt_tokens": None, "output_tokens": None}}
+        answer_result.setdefault("trace", {})
+        answer_result["answer"], answer_redactions = mask_pii(answer_result["answer"])
+        for marker in [*redactions, *answer_redactions]:
+            if marker not in answer_result["trace"].setdefault("pii_redactions", []):
+                answer_result["trace"]["pii_redactions"].append(marker)
+        safe_answer_question, _ = mask_pii(question)
+        saved = store.save_turn(str(session_id) if session_id else None, policy_id,
+                                safe_answer_question, answer_result["answer"], answer_result["citations"])
+        answer_result["session_id"] = saved["id"]
+    except HTTPException:
+        raise
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    async def events():
+        def encode(event, data):
+            return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+        yield encode("meta", {"session_id": answer_result["session_id"], "trace": answer_result["trace"]})
+        # Stream only after citation checks have completed.
+        answer = answer_result["answer"]
+        for start in range(0, len(answer), 36):
+            yield encode("token", {"text": answer[start:start + 36]})
+        for citation in answer_result["citations"]:
+            yield encode("citation", citation)
+        yield encode("done", {"session_id": answer_result["session_id"], "answer": answer,
+                               "citations": answer_result["citations"], "trace": answer_result["trace"]})
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/draft-letter")
+async def draft_letter(request: Request, audit_logger: AuditDependency):
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Request body must be valid JSON") from exc
+    if not isinstance(payload, dict) or not payload.get("audit_id"):
+        raise HTTPException(status_code=422, detail="audit_id is required")
+    try:
+        audit_id = int(payload["audit_id"])
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="audit_id must be an integer") from exc
+    record = audit_logger.get_run(audit_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Pre-check report not found")
+    report = record.get("trace", {}).get("report", {})
+    citations = []
+    for item in report.get("verified_rules", []):
+        rule = item.get("rule", {})
+        if item.get("verified") and rule.get("quote") and item.get("page") is not None:
+            citations.append({"source_document": rule.get("source_document"), "chunk_id": rule.get("chunk_id"),
+                              "page": item.get("page"), "section": item.get("section"), "quote": rule["quote"]})
+    if not citations:
+        raise HTTPException(status_code=422, detail="This report has no verified policy clauses to cite")
+    kind = str(payload.get("letter_type", "checklist")).lower()
+    if kind not in {"checklist", "appeal", "dispute", "pre_authorization"}:
+        raise HTTPException(status_code=422, detail="letter_type must be checklist or appeal")
+    recipient = str(payload.get("recipient", "TPA Claims Team")).strip() or "TPA Claims Team"
+    references = "\n".join(
+        f"[{index}] {citation['source_document']}, page {citation['page']}, {citation['section']}: \"{citation['quote']}\""
+        for index, citation in enumerate(citations, 1)
+    )
+    treatment = record.get("treatment") or "the treatment"
+    schedule = record.get("schedule_id") or "the selected policy schedule"
+    summary = report.get("summary", "")
+    if kind in {"appeal", "dispute"}:
+        draft = (f"Subject: Request to review claim — {schedule}\n\nDear {recipient},\n\n"
+                 f"I request a review of the claim for {treatment} (reference: {payload.get('claim_reference', 'not provided')}). "
+                 f"The ClaimGuard educational pre-check summary was: {summary}\n\nPlease review the verified wording below and advise which supporting documents are required. "
+                 "This is a request for review and does not represent insurer approval or a guaranteed benefit.\n\n"
+                 f"Verified policy references:\n{references}\n\nSincerely,\n[Your name]")
+    else:
+        draft = (f"Subject: Pre-authorization checklist — {treatment}\n\nDear {recipient},\n\n"
+                 f"Please confirm the documents and steps required to assess pre-authorization for {treatment} under {schedule}. "
+                 f"The educational pre-check summary was: {summary}\n\nVerified policy clauses:\n{references}\n\n"
+                 "Please confirm applicable limits, exclusions, waiting periods, and any additional requirements. "
+                 "This draft is educational only, not insurer approval or a guaranteed payout.\n\nRegards,\n[Your name]")
+    return {"letter_type": kind, "audit_id": audit_id, "draft": draft, "citations": citations,
+            "disclaimer": "Educational draft only; not insurer approval or a guaranteed payout."}
 
 
 @app.get("/api/audit")
