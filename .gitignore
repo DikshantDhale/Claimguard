@@ -5,3 +5,7 @@ __pycache__/
 *.db
 .vscode/
 data/embeddings_cache.npz
+
+qdrant_data/
+checkpoints.sqlite*
+data/uploads/
