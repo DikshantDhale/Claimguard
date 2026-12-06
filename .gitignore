@@ -10,3 +10,8 @@ qdrant_data/
 checkpoints.sqlite*
 data/uploads/
 chat_sessions.sqlite
+.env
+qdrant_data/
+checkpoints.sqlite*
+chat_sessions.sqlite
+demo_media/
