@@ -96,6 +96,15 @@ def test_pre_existing_disease_waiting_period_uses_36_calendar_months():
     assert not_established.outcome == "Pre-Check Clear (No Policy Blockers Found)"
 
 
+def test_waiting_period_duration_can_be_parsed_from_verified_quote():
+    waiting = rule("waiting_period", "36 calendar months", quote="A PED waiting period of 36 calendar months applies.",
+                   conditions=["Diabetes"])
+    c = claim(treatment="Diabetes treatment", admission_date="2026-06-01", is_pre_existing=True)
+    report = evaluate_claim(c, schedule(policy_start_date="2024-01-01"), rules(rule(), waiting), [])
+    assert report.outcome == "Policy Blocker Identified (Waiting Period / Exclusion)"
+    assert report.estimated_insurer_payable == 0
+
+
 def test_initial_waiting_period_is_waived_for_accident():
     wp = rule("waiting_period", 30, conditions=["initial waiting period"])
     nonaccident = evaluate_claim(claim(admission_date="2020-02-01"), schedule(), rules(rule(), wp), [])
@@ -170,6 +179,16 @@ def test_sufficiency_rejects_unverified_and_wrong_deduction_order():
     wrong = rule(value=["copay", "deductible"])
     okay, reasons = check_sufficiency([], rules(wrong))
     assert not okay and any("matching the required order" in reason for reason in reasons)
+
+
+def test_schedule_deductible_and_copay_override_conflicting_base_extractions():
+    base_deductible = rule("deductible_copay", 10_000, quote="Base deductible is 10000.")
+    base_copay = rule("deductible_copay", 25, quote="Base co-payment is 25%.")
+    c = claim(itemized_expenses={"diagnostics": 20_000})
+    s = schedule(deductible=0, copay_pct=10)
+    report = evaluate_claim(c, s, rules(rule(), base_deductible, base_copay), [])
+    assert report.outcome == "Pre-Check Estimate (Policy Deductions Apply)"
+    assert report.estimated_insurer_payable == 18_000
 
 
 def test_negative_amounts_and_missing_room_rent_are_reported():

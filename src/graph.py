@@ -143,9 +143,32 @@ class ClaimGraph:
             metadata = next((item for item in self.policy_registry.list_policies() if item["policy_id"] == policy_id), None)
             if metadata:
                 policy_hash = metadata.get("policy_hash")
-                query = f"{claim.treatment} {', '.join(claim.itemized_expenses)} waiting period exclusions benefits room rent deductible copay"
-                vector = self.policy_registry.embedder.embed([query])[0]
-                chunks = self.policy_registry.store.hybrid_search(policy_id, query, vector, top_k=12)
+                categories = ", ".join(claim.itemized_expenses)
+                active = ", ".join(schedule.endorsements) or "none stated"
+                queries = [
+                    f"{claim.treatment} waiting period and disease-specific sub-limits",
+                    f"permanent exclusions and non-payable items for {claim.treatment}, bill categories {categories}",
+                    f"room rent limit, proportionate deduction, associated medical expenses for {claim.treatment}",
+                    f"deductible, co-payment, sum insured and active endorsements {active}",
+                    "definitions, precedence hierarchy, mandatory order of claim deductions",
+                ]
+                # Embed the full query set in one request, then search each
+                # purpose separately so a broad treatment match cannot crowd
+                # out mandatory deduction-order or non-payable evidence.
+                vectors = self.policy_registry.embedder.embed(queries)
+                if len(vectors) != len(queries):
+                    raise ValueError("Batch embedding response did not contain all retrieval query vectors")
+                selected: dict[str, tuple[float, int, dict[str, Any]]] = {}
+                sequence = 0
+                for query, vector in zip(queries, vectors):
+                    for item in self.policy_registry.store.hybrid_search(policy_id, query, vector, top_k=3):
+                        chunk = _chunk_dict(item)
+                        rank_score = float(item.get("rrf_score", 0.0))
+                        previous = selected.get(chunk["chunk_id"])
+                        if previous is None or rank_score > previous[0]:
+                            selected[chunk["chunk_id"]] = (rank_score, sequence, chunk)
+                        sequence += 1
+                chunks = [item[2] for item in sorted(selected.values(), key=lambda item: (-item[0], item[1]))]
         if not chunks and policy_id == "policy_v1" and self.retriever is not None:
             chunks = [_chunk_dict(item) for item in self.retriever.retrieve_for_claim(
                 claim.treatment, list(claim.itemized_expenses), schedule.endorsements if schedule else [])]

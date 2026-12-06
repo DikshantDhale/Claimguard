@@ -102,6 +102,43 @@ def test_graph_checkpointer_persists_final_state(tmp_path):
     reopened.close()
 
 
+def test_qdrant_graph_retrieval_batches_queries_into_one_embedding_call(tmp_path):
+    class Embedder:
+        def __init__(self):
+            self.calls = []
+
+        def embed(self, queries):
+            self.calls.append(list(queries))
+            return [[1.0, 0.0] for _ in queries]
+
+    class Store:
+        def hybrid_search(self, policy_id, query, vector, top_k):
+            assert policy_id == "policy_v1"
+            return [{"policy_id": policy_id, "source_document": "policy.md", "chunk_id": "p1",
+                     "page": 7, "section": "Deductions", "text": _EXACT_ORDER,
+                     "rrf_score": 0.03}]
+
+    class Registry:
+        def __init__(self):
+            self.embedder = Embedder()
+            self.store = Store()
+
+        def ensure_preloaded(self):
+            return []
+
+        def list_policies(self):
+            return [{"policy_id": "policy_v1", "policy_hash": "policy-hash"}]
+
+    registry = Registry()
+    graph = ClaimGraph(schedules=load_schedules(), extractor=_CorrectingExtractor(),
+                       policy_registry=registry, checkpoint_path=tmp_path / "batch.sqlite")
+    report, _ = graph.run(_claim(), thread_id="batch-queries")
+    assert len(registry.embedder.calls) == 1
+    assert len(registry.embedder.calls[0]) == 5
+    assert report.outcome == "Pre-Check Estimate (Policy Deductions Apply)"
+    graph.close()
+
+
 class _Parser:
     def parse(self, text):
         assert "9876543210" not in text

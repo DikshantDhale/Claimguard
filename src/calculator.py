@@ -1,4 +1,5 @@
 import calendar
+import re
 from datetime import date
 
 from src.models import (
@@ -25,6 +26,32 @@ def add_calendar_months(start_date: date, months: int) -> date:
 
 def _date(value: str | None) -> date | None:
     return date.fromisoformat(value) if value else None
+
+
+def _waiting_period_duration(rule: VerifiedRule) -> int | None:
+    """Read a supported duration from the extracted value or verified quote."""
+    value = rule.rule.value
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        pass
+
+    candidates = [str(value)] if value is not None else []
+    candidates.append(rule.rule.quote)
+    duration_pattern = re.compile(r"\b(\d+)\s+(?:calendar\s+)?(days?|months?)\b", re.IGNORECASE)
+    for candidate in candidates:
+        matches = duration_pattern.findall(candidate)
+        # Only interpret a quote if it contains one explicit duration. Multiple
+        # periods need structured extraction rather than guessing which applies.
+        if len(matches) == 1:
+            amount, unit = matches[0]
+            amount = int(amount)
+            unit = unit.lower()
+            if unit.startswith("day") and amount == 30:
+                return 30
+            if unit.startswith("month") and amount in (24, 36):
+                return amount
+    return None
 
 
 def _text(rule: VerifiedRule) -> str:
@@ -101,6 +128,14 @@ def _apply_precedence(
     effective: list[VerifiedRule] = []
     conflicts: list[str] = []
     for (rule_type, _), candidates in grouped.items():
+        if rule_type == "deductible_copay":
+            # Deductible and co-payment are supplied as explicit schedule
+            # fields and the calculator reads those values directly below.
+            # Base-policy extractions can describe both general and special
+            # cases, so they must not create a false conflict or supersede the
+            # schedule's authoritative amounts.
+            effective.extend(candidates)
+            continue
         rank = max(_source_rank(item.rule.source_document, schedule) for item in candidates)
         top = [item for item in candidates if _source_rank(item.rule.source_document, schedule) == rank]
         signatures = {(item.rule.applies, str(item.rule.value), item.rule.unit) for item in top}
@@ -141,10 +176,8 @@ def evaluate_claim(
             missing.append("Waiting-period eligibility requires valid policy and admission dates and confirmed continuous renewal.")
         else:
             for item in waiting_rules:
-                months = item.rule.value
-                try:
-                    months = int(months)
-                except (TypeError, ValueError):
+                months = _waiting_period_duration(item)
+                if months is None:
                     # A verified quote without a usable duration cannot prove
                     # that the waiting period has or has not been served.
                     if _relevant(item, claim.treatment):

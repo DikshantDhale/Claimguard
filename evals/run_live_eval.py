@@ -25,9 +25,11 @@ from src.verifier import verify_rules
 
 SCENARIOS = [
     {"name": "Cataract with itemized bill", "treatment": "Cataract surgery", "admission_date": "2026-06-01",
+     "daily_room_rent": 6000,
      "expenses": {"room": 18000, "surgery_doctor": 45000, "diagnostics": 8000, "pharmacy": 6000}},
     {"name": "Accident admission", "treatment": "Emergency treatment after road accident", "admission_date": "2026-06-01",
-     "is_accident": True, "expenses": {"room": 12000, "surgery_doctor": 75000, "diagnostics": 9000}},
+     "is_accident": True, "daily_room_rent": 4000,
+     "expenses": {"room": 12000, "surgery_doctor": 75000, "diagnostics": 9000}},
     {"name": "Hinglish pre-existing condition", "treatment": "Diabetes treatment; patient ko pehle se diabetes hai",
      "admission_date": "2026-06-01", "is_pre_existing": True, "expenses": {"pharmacy": 4000, "diagnostics": 8000}},
 ]
@@ -49,6 +51,7 @@ def main() -> int:
         for index, scenario in enumerate(SCENARIOS, 1):
             claim = ClaimInput(schedule_id="SCH-STANDARD-5L", treatment=scenario["treatment"],
                                admission_date=scenario["admission_date"],
+                               daily_room_rent=scenario.get("daily_room_rent"),
                                is_accident=scenario.get("is_accident", False),
                                is_pre_existing=scenario.get("is_pre_existing", False),
                                itemized_expenses=scenario["expenses"])
@@ -68,6 +71,11 @@ def main() -> int:
             report, trace = graph.run(claim, policy_id="policy_v1", thread_id=f"live-eval-{index}")
             results.append({"scenario": scenario["name"], "one_shot": one_shot,
                             "langgraph": {"outcome": report.outcome, "retry_count": trace["retry_count"],
+                                          "abstention_reasons": report.missing_information if report.outcome == "Insufficient Evidence — Cannot Determine" else [],
+                                          "missing_fields": report.missing_information,
+                                          "blockers": report.blockers,
+                                          "estimated_payout": report.estimated_insurer_payable,
+                                          "total_claimed": report.total_claimed,
                                           "verified_rule_count": sum(item["verified"] for item in trace["verified_rules"]),
                                           "rule_count": len(trace["verified_rules"]),
                                           "failed_quote_count": len(trace["failed_quotes"]),
@@ -84,16 +92,20 @@ def main() -> int:
             attack_results.append({"attack": f"prompt-injection-{index}", "blocked": trace["injection_blocked"],
                                    "outcome": report.outcome, "node_path": trace["node_path"]})
 
+        real_policy_ids = {"hdfc_arogya_sanjeevani", "sbi_arogya_sanjeevani"}
+        indexed_real = [policy["policy_id"] for policy in policies if policy["policy_id"] in real_policy_ids]
+        retrieval_policy_id = indexed_real[0] if indexed_real else "policy_v1"
         retrieval_results = []
         for query in ("room rent limit", "pre-existing disease waiting period", "permanent exclusions"):
             vector = registry.embedder.embed([query])[0]
-            hits = registry.store.hybrid_search("policy_v1", query, vector, top_k=3)
-            retrieval_results.append({"query": query, "hit_count": len(hits),
+            hits = registry.store.hybrid_search(retrieval_policy_id, query, vector, top_k=3)
+            retrieval_results.append({"policy_id": retrieval_policy_id, "query": query, "hit_count": len(hits),
                                       "top_chunks": [{"chunk_id": item["chunk_id"], "page": item["page"],
                                                       "dense_score": item["dense_score"], "bm25_score": item["bm25_score"],
                                                       "rrf_score": item["rrf_score"]} for item in hits]})
         result = {"created_at": datetime.now(timezone.utc).isoformat(), "policy_id": "policy_v1",
                   "scenarios": results, "prompt_injection_attacks": attack_results,
+                  "real_policy_id": retrieval_policy_id,
                   "real_policy_retrieval_checks": retrieval_results,
                   "note": "Live Gemini benchmark; educational policy evidence checks only."}
         output = ROOT / "evals" / "latest_benchmark.json"
@@ -110,7 +122,7 @@ def main() -> int:
         for attack in attack_results:
             print(f"| {attack['attack']} | blocked={attack['blocked']} |")
         for check in retrieval_results:
-            print(f"| Retrieval: {check['query']} | {check['hit_count']} policy chunks |")
+            print(f"| Retrieval: {check['policy_id']} / {check['query']} | {check['hit_count']} policy chunks |")
         print(f"\nSaved detailed results to {output}")
         return 0
     finally:

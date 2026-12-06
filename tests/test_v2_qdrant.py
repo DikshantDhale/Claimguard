@@ -104,6 +104,27 @@ def test_vector_store_upsert_list_chunks_delete():
     assert store.delete_policy("policy_a") is False
 
 
+def test_preload_skips_embedding_when_policy_hash_is_already_indexed(tmp_path):
+    policy = tmp_path / "policy_v1.md"
+    policy.write_text("# Cover\n\nRoom rent is covered.\n", encoding="utf-8")
+
+    class CountingEmbedder(FakeEmbedder):
+        def __init__(self):
+            self.calls = []
+
+        def embed(self, texts):
+            self.calls.append(list(texts))
+            return super().embed(texts)
+
+    embedder = CountingEmbedder()
+    store = VectorStore(":memory:", embedder=embedder)
+    registry = PolicyRegistry(store=store, embedder=embedder, data_dir=tmp_path)
+    registry.ensure_preloaded()
+    registry.ensure_preloaded()
+    assert len(embedder.calls) == 1
+    store.close()
+
+
 def test_policy_endpoints_upload_list_and_delete(tmp_path):
     store = VectorStore(":memory:", embedder=FakeEmbedder())
     registry = PolicyRegistry(store=store, embedder=FakeEmbedder(), data_dir=tmp_path)

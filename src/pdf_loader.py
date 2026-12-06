@@ -88,7 +88,7 @@ def _chunk_page(page_text: str, page: int, policy_id: str, source_document: str,
 
 def load_and_chunk_document(path: str | Path, policy_id: str | None = None,
                             source_document: str | None = None, *,
-                            max_chars: int = 1100, overlap: int = 150) -> list[PolicyChunk]:
+                            max_chars: int = 1700, overlap: int = 200) -> list[PolicyChunk]:
     """Load PDF/Markdown/plain text and return page-preserving overlapping chunks."""
     file_path = Path(path)
     suffix = file_path.suffix.lower()
