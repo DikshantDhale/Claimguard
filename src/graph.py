@@ -213,11 +213,16 @@ class ClaimGraph:
                    "chunk_id": item.rule.chunk_id, "quote": item.rule.quote,
                    "failure_reason": item.failure_reason}
                   for item in verified if not item.verified and item.rule.applies]
+        if not any(item.rule.rule_type == "deduction_order" for item in verified):
+            failed.append({"rule_type": "deduction_order", "source_document": "", "chunk_id": "",
+                           "quote": "", "failure_reason": "The required deduction_order rule was omitted."})
         feedback = state.get("verifier_feedback", "")
         if failed:
             feedback = "\n".join(
-                f"{item['rule_type']} quote for {item['source_document']} / {item['chunk_id']} failed: "
-                f"{item['failure_reason']} Attempted quote: {item['quote']!r}. Return a verbatim quote from that exact chunk."
+                (f"Required rule {item['rule_type']} was omitted. Extract it from the provided policy chunks and include an exact verbatim quote."
+                 if item["failure_reason"] == "The required deduction_order rule was omitted."
+                 else f"{item['rule_type']} quote for {item['source_document']} / {item['chunk_id']} failed: "
+                      f"{item['failure_reason']} Attempted quote: {item['quote']!r}. Return a verbatim quote from that exact chunk.")
                 for item in failed)
         update = {"verified_rules": [item.model_dump(mode="json") for item in verified],
                   "failed_quotes": failed, "verifier_feedback": feedback}

@@ -59,6 +59,30 @@ def _claim():
                       admission_date="2026-06-01", itemized_expenses={"surgery_doctor": 500})
 
 
+def test_parsed_bill_draft_normalizes_text_list_fields():
+    draft = ParsedBillDraft(
+        confidence_notes="  Admission date was explicit.  ",
+        unmapped_items="  herbal drops  ",
+        missing_fields=None,
+    )
+
+    assert draft.confidence_notes == ["Admission date was explicit."]
+    assert draft.unmapped_items == ["herbal drops"]
+    assert draft.missing_fields == []
+    empty_lists = ParsedBillDraft(confidence_notes=None, unmapped_items=None, missing_fields=None)
+    assert empty_lists.confidence_notes == empty_lists.unmapped_items == empty_lists.missing_fields == []
+
+
+def test_parsed_bill_draft_normalizes_gemini_expense_entry_list():
+    draft = ParsedBillDraft(itemized_expenses=[
+        {"category": "room", "amount": 4500},
+        {"category": "room", "amount": 500},
+        {"category": "surgery_doctor", "amount": 38000},
+    ])
+
+    assert draft.itemized_expenses == {"room": 5000, "surgery_doctor": 38000}
+
+
 def test_graph_self_corrects_tampered_quote_on_retry_one(tmp_path):
     extractor = _CorrectingExtractor()
     graph = ClaimGraph(schedules=load_schedules(), extractor=extractor, retriever=_Retriever(),
