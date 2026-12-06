@@ -9,3 +9,4 @@ data/embeddings_cache.npz
 qdrant_data/
 checkpoints.sqlite*
 data/uploads/
+chat_sessions.sqlite
