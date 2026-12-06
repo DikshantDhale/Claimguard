@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+python-multipart
+google-genai
+langgraph
+langgraph-checkpoint-sqlite
+qdrant-client
+rank-bm25
+pypdf
+pydantic
+numpy
+python-dotenv
+pytest
+httpx
